@@ -5,9 +5,12 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check Xcode version
+        run: xcodebuild -version
 
       - name: Install Rust iOS targets
         uses: dtolnay/rust-toolchain@stable
