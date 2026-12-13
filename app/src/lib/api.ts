@@ -10,7 +10,7 @@ import chatterfly from "../assets/logos/chatterfly.png";
 import qwenapp from "../assets/logos/qwenapp.png";
 import bageshuo from "../assets/logos/bageshuo.png";
 
-export type Channel = "doubao" | "wetype" | "qwen" | "baidu" | "sogou" | "iflytek" | "chatterfly" | "qwenapp" | "bageshuo" | "offline" | "wetypeoffline" | "all";
+export type Channel = "doubao" | "doubaopolish" | "wetype" | "qwen" | "baidu" | "sogou" | "iflytek" | "chatterfly" | "qwenapp" | "bageshuo" | "offline" | "wetypeoffline" | "all";
 export interface Shortcut { code: number; mods: number; name: string }
 export interface Combo { codes: number[]; name: string }
 /** 个人词表的一条：错词 → 正确词；上屏前按最长匹配替换。source 缺省为手动添加 */
@@ -79,6 +79,7 @@ export const on = <T>(name: string, f: (p: T) => void): Promise<UnlistenFn> => l
 
 export const CH: Record<Channel, { name: string; short: string; desc: string; tags: string[]; logo: string }> = {
   doubao: { name: "豆包输入法", short: "豆包", desc: "响应快、中英混说准确，适合日常输入。", tags: ["在线", "流式", "推荐"], logo: doubao },
+  doubaopolish: { name: "豆包润写", short: "豆包润写", desc: "豆包输入法的加强版：同一套流式识别，额外请求服务端第三遍解码校正，定稿更正、收尾略慢。", tags: ["在线", "流式", "三遍校正"], logo: doubao },
   wetype: { name: "微信输入法", short: "微信", desc: "口语化表达识别稳定，数字自动规整。", tags: ["在线", "流式"], logo: wetype },
   qwen: { name: "千问输入法", short: "千问", desc: "千问输入法官方云端识别，中文流式出字。", tags: ["在线", "流式"], logo: qwen },
   baidu: { name: "百度输入法", short: "百度", desc: "百度输入法官方云端识别，中文流式出字。", tags: ["在线", "流式"], logo: baidu },

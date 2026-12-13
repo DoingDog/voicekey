@@ -113,39 +113,62 @@ impl Transcript {
 
 #[async_trait::async_trait]
 impl Engine for DoubaoEngine {
-    async fn run(&self, mut audio: Audio, partial: Partial) -> Result<String> {
-        // 录音同时留底：服务端拒绝当前设备（SessionFailed 且无结果）时换新设备重放一次
-        let (ftx, frx) = tokio::sync::mpsc::unbounded_channel();
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let k = kept.clone();
-        let _tee = AbortOnDrop(tokio::spawn(async move {
-            while let Some(f) = audio.recv().await {
-                k.lock().unwrap().push(f.clone());
-                let _ = ftx.send(f);
-            }
-        }));
-        let partial: Arc<Partial> = Arc::new(partial);
-        match session(frx, partial.clone()).await {
-            Err(Fail::Rejected(e)) => {
-                DoubaoDevice::reset();
-                let (rtx, rrx) = tokio::sync::mpsc::unbounded_channel();
-                let frames = std::mem::take(&mut *kept.lock().unwrap());
-                // 4 倍速回放，一次性灌入会被服务端拒绝
-                let _replay = AbortOnDrop(tokio::spawn(async move {
-                    for f in frames {
-                        if rtx.send(f).is_err() {
-                            break;
-                        }
-                        tokio::time::sleep(Duration::from_millis(5)).await;
-                    }
-                }));
-                session(rrx, partial).await.map_err(|r| {
-                    DoubaoDevice::reset();
-                    anyhow!("{e}；换设备重试：{}", r.into_inner())
-                })
-            }
-            r => r.map_err(Fail::into_inner),
+    async fn run(&self, audio: Audio, partial: Partial) -> Result<String> {
+        run_session(audio, partial, false).await
+    }
+}
+
+/// 豆包输入法「润写」变体：同一套流式识别，额外请求服务端第三遍解码校正
+/// （`enable_asr_threepass`）。第三遍是上游的重解码/重打分，用于压低同音字错误，
+/// 代价是定稿收尾更慢；设备指纹与连接方式与豆包输入法完全相同，只有该开关不同。
+#[derive(Default)]
+pub struct DoubaoPolishEngine;
+
+#[async_trait::async_trait]
+impl Engine for DoubaoPolishEngine {
+    async fn run(&self, audio: Audio, partial: Partial) -> Result<String> {
+        run_session(audio, partial, true).await
+    }
+}
+
+/// 两条豆包渠道各自的设备档案文件（见 DoubaoDevice::file），保证并行识别不撞 device_id
+fn device_file(threepass: bool) -> &'static str {
+    if threepass { "doubao-polish.json" } else { "doubao.json" }
+}
+
+/// 两种豆包渠道共用的一条识别会话（含换设备重放）；`threepass` 决定是否开启第三遍校正
+async fn run_session(mut audio: Audio, partial: Partial, threepass: bool) -> Result<String> {
+    // 录音同时留底：服务端拒绝当前设备（SessionFailed 且无结果）时换新设备重放一次
+    let (ftx, frx) = tokio::sync::mpsc::unbounded_channel();
+    let kept = Arc::new(Mutex::new(Vec::new()));
+    let k = kept.clone();
+    let _tee = AbortOnDrop(tokio::spawn(async move {
+        while let Some(f) = audio.recv().await {
+            k.lock().unwrap().push(f.clone());
+            let _ = ftx.send(f);
         }
+    }));
+    let partial: Arc<Partial> = Arc::new(partial);
+    match session(frx, partial.clone(), threepass).await {
+        Err(Fail::Rejected(e)) => {
+            DoubaoDevice::reset(device_file(threepass));
+            let (rtx, rrx) = tokio::sync::mpsc::unbounded_channel();
+            let frames = std::mem::take(&mut *kept.lock().unwrap());
+            // 4 倍速回放，一次性灌入会被服务端拒绝
+            let _replay = AbortOnDrop(tokio::spawn(async move {
+                for f in frames {
+                    if rtx.send(f).is_err() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }));
+            session(rrx, partial, threepass).await.map_err(|r| {
+                DoubaoDevice::reset(device_file(threepass));
+                anyhow!("{e}；换设备重试：{}", r.into_inner())
+            })
+        }
+        r => r.map_err(Fail::into_inner),
     }
 }
 
@@ -167,10 +190,10 @@ impl<E: Into<anyhow::Error>> From<E> for Fail {
     }
 }
 
-async fn session(audio: Audio, partial: Arc<Partial>) -> std::result::Result<String, Fail> {
+async fn session(audio: Audio, partial: Arc<Partial>, threepass: bool) -> std::result::Result<String, Fail> {
     {
         let mut audio = audio::lead(audio);
-        let device = DoubaoDevice::load().await?;
+        let device = DoubaoDevice::load(device_file(threepass)).await?;
         let rid = uuid::Uuid::new_v4().to_string();
         let url = format!("{WS_URL}?aid=401734&device_id={}", device.did);
         let ua = device.phone.ua();
@@ -182,7 +205,7 @@ async fn session(audio: Audio, partial: Arc<Partial>) -> std::result::Result<Str
             "enable_punctuation": true,
             "enable_speech_rejection": true,
             "extra": {"app_name": "oime", "cell_compress_rate": 8, "did": device.did,
-                      "enable_asr_threepass": false, "enable_asr_twopass": true, "input_mode": "stream"},
+                      "enable_asr_threepass": threepass, "enable_asr_twopass": true, "input_mode": "stream"},
         })
         .to_string();
         let handshake = async {
@@ -192,7 +215,7 @@ async fn session(audio: Audio, partial: Arc<Partial>) -> std::result::Result<Str
             expect(&mut rx, "SessionStarted").await
         };
         if let Err(e) = handshake.await {
-            DoubaoDevice::reset();
+            DoubaoDevice::reset(device_file(threepass));
             return Err(e.into());
         }
 
@@ -346,21 +369,23 @@ impl Phone {
 }
 
 impl DoubaoDevice {
-    fn file() -> std::path::PathBuf {
-        data_file("doubao.json")
+    /// 设备档案按渠道分文件：豆包输入法与豆包润写各用一台「设备」，
+    /// 否则两个渠道并行识别时共用同一个 device_id，上游会把其中一路判为异常会话。
+    fn file(name: &str) -> std::path::PathBuf {
+        data_file(name)
     }
 
-    async fn load() -> Result<Self> {
-        if let Some(d) = std::fs::read(Self::file()).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+    async fn load(name: &str) -> Result<Self> {
+        if let Some(d) = std::fs::read(Self::file(name)).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
             return Ok(d);
         }
         let d = Self::register().await?;
-        let _ = std::fs::write(Self::file(), serde_json::to_vec(&d)?);
+        let _ = std::fs::write(Self::file(name), serde_json::to_vec(&d)?);
         Ok(d)
     }
 
-    fn reset() {
-        let _ = std::fs::remove_file(Self::file());
+    fn reset(name: &str) {
+        let _ = std::fs::remove_file(Self::file(name));
     }
 
     async fn post(url: &str, ua: &str, query: &[(&str, String)], body: Vec<u8>, ctype: &str) -> Result<Value> {

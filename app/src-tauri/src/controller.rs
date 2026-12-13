@@ -15,7 +15,7 @@ use voicekey_core::audio::Recorder;
 use voicekey_core::jev::{Config as JevConfig, SelectionThreshold};
 use voicekey_core::learn::{self, Insertion};
 use voicekey_core::lexicon;
-use voicekey_core::{BageshuoEngine, BaiduEngine, ChatterflyEngine, DoubaoEngine, Engine, IflyEngine, QwenAppEngine, QwenEngine, SogouEngine, WeTypeEngine};
+use voicekey_core::{BageshuoEngine, BaiduEngine, ChatterflyEngine, DoubaoEngine, DoubaoPolishEngine, Engine, IflyEngine, QwenAppEngine, QwenEngine, SogouEngine, WeTypeEngine};
 use voicekey_platform::{self as pf, Special, Typer};
 
 pub enum Msg {
@@ -439,6 +439,7 @@ pub fn spawn(app: AppHandle, qwen: Arc<QwenEngine>, rx: UnboundedReceiver<Msg>) 
     let volume_fraction = st.settings.read().unwrap().retained_system_volume_fraction();
     let mut engines: HashMap<Channel, Arc<dyn Engine>> = HashMap::new();
     engines.insert(Channel::Doubao, Arc::new(DoubaoEngine));
+    engines.insert(Channel::DoubaoPolish, Arc::new(DoubaoPolishEngine));
     engines.insert(Channel::Wetype, Arc::new(WeTypeEngine::default()));
     engines.insert(Channel::Qwen, qwen);
     engines.insert(Channel::Baidu, Arc::new(BaiduEngine));

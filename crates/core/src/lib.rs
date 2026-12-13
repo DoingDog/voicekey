@@ -37,7 +37,7 @@ pub trait Engine: Send + Sync {
 pub use bageshuo::BageshuoEngine;
 pub use baidu::BaiduEngine;
 pub use chatterfly::ChatterflyEngine;
-pub use doubao::DoubaoEngine;
+pub use doubao::{DoubaoEngine, DoubaoPolishEngine};
 pub use qwen::QwenEngine;
 pub use qwenapp::QwenAppEngine;
 pub use sogou::SogouEngine;

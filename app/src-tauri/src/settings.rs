@@ -10,6 +10,7 @@ use voicekey_core::util::{data_file, PunctuationMode};
 pub enum Channel {
     #[default]
     Doubao,
+    DoubaoPolish,
     Wetype,
     Qwen,
     Baidu,
@@ -27,6 +28,7 @@ impl Channel {
     pub fn id(self) -> &'static str {
         match self {
             Channel::Doubao => "doubao",
+            Channel::DoubaoPolish => "doubaopolish",
             Channel::Wetype => "wetype",
             Channel::Qwen => "qwen",
             Channel::Baidu => "baidu",
@@ -44,6 +46,7 @@ impl Channel {
     pub fn title(self) -> &'static str {
         match self {
             Channel::Doubao => "豆包输入法",
+            Channel::DoubaoPolish => "豆包润写",
             Channel::Wetype => "微信输入法",
             Channel::Qwen => "千问输入法",
             Channel::Baidu => "百度输入法",
@@ -69,7 +72,7 @@ impl Channel {
 
     /// 当前平台可用的识别渠道（不含「全部」）
     pub fn engines() -> Vec<Channel> {
-        let mut v = vec![Channel::Doubao, Channel::Wetype, Channel::Qwen, Channel::Baidu, Channel::Sogou, Channel::Iflytek, Channel::Chatterfly, Channel::QwenApp, Channel::Bageshuo];
+        let mut v = vec![Channel::Doubao, Channel::DoubaoPolish, Channel::Wetype, Channel::Qwen, Channel::Baidu, Channel::Sogou, Channel::Iflytek, Channel::Chatterfly, Channel::QwenApp, Channel::Bageshuo];
         if crate::offline::SUPPORTED {
             v.push(Channel::Offline);
         }
