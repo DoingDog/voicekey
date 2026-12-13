@@ -1,0 +1,34 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - name: Install build tools
+        run: brew install xcodegen cmake ninja
+
+      - name: Prepare missing Pinyin dependencies
+        run: |
+          curl -fsSL https://github.com/nemtrif/utfcpp/archive/refs/tags/v4.0.5.tar.gz | tar -xz -C /tmp
+          mkdir -p ios/Pinyin/.cache
+          curl -fsSL -o ios/Pinyin/.cache/zh-hans-t-essay-bgw.gram \
+            https://github.com/lotem/rime-octagram-data/raw/hans/zh-hans-t-essay-bgw.gram
+
+      - name: Build unsigned IPA
+        run: ./ios/build.sh --unsigned
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceKey-iOS-unsigned
+          path: ios/build/VoiceKey-unsigned.ipa
