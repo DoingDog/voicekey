@@ -132,7 +132,7 @@ npx tauri build                  # Windows：nsis / msi 安装包
 - Android（需要 Android NDK 与 cargo-ndk）：先 `android/build-rust.sh`，再在 `android/` 执行 `./gradlew :app:assembleRelease`
 - Opus 由 `audiopus_sys` 从源码静态编译，相关环境变量见 `.cargo/config.toml`
 - 打包 DMG：`Scripts/dmg.sh out.dmg path/to/VoiceKey.app app/src-tauri/icons/icon.icns`
-- 命令行测试识别：`cargo run -p voicekey-core --bin vk-test -- doubao|wetype|qwen|baidu|sogou|iflytek|chatterfly|qwenapp|bageshuo file.wav`（WAV 需 16kHz 单声道。qwenapp、bageshuo 的登录 Cookie 用环境变量 `VOICEKEY_QWENAPP`、`VOICEKEY_BAGESHUO` 传入）
+- 命令行测试识别：`cargo run -p voicekey-core --bin vk-test -- doubao|doubaopolish|wetype|qwen|baidu|sogou|iflytek|chatterfly|qwenapp|bageshuo file.wav`（WAV 需 16kHz 单声道。qwenapp、bageshuo 的登录 Cookie 用环境变量 `VOICEKEY_QWENAPP`、`VOICEKEY_BAGESHUO` 传入）
 
 ## 发布
 
