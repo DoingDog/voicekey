@@ -63,13 +63,14 @@
     await tick();
     if (!root || !model.expanded || session !== model.session) return;
     if (model.history) root.querySelector(".row.active")?.scrollIntoView({ block: "nearest" });
+    const scrolls: [HTMLElement, number][] = [];
     for (const node of root.querySelectorAll(".text")) {
       if (!(node instanceof HTMLElement)) continue;
       const ch = node.dataset.ch ?? "";
       if (node.classList.contains("live")) {
-        node.scrollTop = node.scrollHeight;
+        scrolls.push([node, node.scrollHeight]);
         streaming.add(ch);
-      } else if (streaming.delete(ch)) node.scrollTop = 0;
+      } else if (streaming.delete(ch)) scrolls.push([node, 0]);
     }
     // 窗口被工作区卡住时，面板可见高度小于内容高度，用列表 scrollHeight 量自然高度
     const list = root.querySelector(".rows");
@@ -78,6 +79,7 @@
     // 10px 上下边距，再留 8px 给缩放取整；历史列表限高，超出在列表内滚动
     const h = Math.ceil(natural) + 28;
     const height = model.history ? Math.min(h, 520) : h;
+    for (const [node, top] of scrolls) node.scrollTop = top;
     if (height === reportedHeight) return;
     reportedHeight = height;
     void action("pick_resize", { height });
@@ -269,8 +271,8 @@
   .chip:focus-visible, .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .pick {
     margin: 10px; width: calc(100% - 20px); max-height: calc(100vh - 20px); display: flex; flex-direction: column;
-    border-radius: 14px; background: var(--pop); backdrop-filter: blur(36px) saturate(1.8);
-    -webkit-backdrop-filter: blur(36px) saturate(1.8); box-shadow: 0 2px 8px rgba(20, 20, 50, 0.12); border: 1px solid var(--line); overflow: hidden;
+    border-radius: 14px; background: var(--pop); backdrop-filter: blur(16px) saturate(1.8);
+    -webkit-backdrop-filter: blur(16px) saturate(1.8); box-shadow: 0 2px 8px rgba(20, 20, 50, 0.12); border: 1px solid var(--line); overflow: hidden;
   }
   :global(.win) .pick { border-radius: 8px; }
   .hd { display: flex; align-items: center; gap: 10px; padding: 9px 12px 7px 14px; flex: none; }
