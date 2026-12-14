@@ -17,7 +17,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{AccessibleObjectFromWindow, IAccessible};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    GetAsyncKeyState, KEYEVENTF_EXTENDEDKEY, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MAPVK_VK_TO_CHAR, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -55,7 +55,7 @@ unsafe extern "system" fn ll_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> 
             let msg = wparam.0 as u32;
             let pressed = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
             let vk = k.vkCode as usize;
-            let mut st = STATE.lock().unwrap();
+            let Ok(mut st) = STATE.try_lock() else { return CallNextHookEx(None, code, wparam, lparam); };
             let repeat = pressed && st.down[vk];
             st.down[vk] = pressed;
             let is_mod = keys::modifier(k.vkCode).is_some();
@@ -91,7 +91,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         };
         if let Some(b) = button.filter(|_| m.dwExtraInfo != MAGIC) {
             let pressed = msg == WM_MBUTTONDOWN || msg == WM_XBUTTONDOWN;
-            let mut st = STATE.lock().unwrap();
+            let Ok(mut st) = STATE.try_lock() else { return CallNextHookEx(None, code, wparam, lparam); };
             let kind = if pressed { KeyKind::Down } else { KeyKind::Up };
             let ev = KeyEvent { kind, code: MOUSE_BASE + b, mods: mods(&st.down), repeat: false, chars: None };
             if let Some(f) = st.hook.as_mut() {
@@ -122,6 +122,10 @@ pub fn start_hook(f: HookFn) {
 }
 
 fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    let flags = match vk {
+        0xA3 | 0xA5 | 0x5B | 0x5C => flags | KEYEVENTF_EXTENDEDKEY,
+        _ => flags,
+    };
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
@@ -130,10 +134,25 @@ fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
-fn send(inputs: &[INPUT]) {
-    if !inputs.is_empty() {
-        unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+fn send(inputs: &[INPUT]) -> usize {
+    if inputs.is_empty() { return 0; }
+    unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) as usize }
+}
+
+// Only retry releases, never replay a shortcut or paste twice.
+fn balanced(inputs: &[INPUT]) {
+    let sent = send(inputs);
+    if sent == 0 || sent == inputs.len() { return; }
+    let mut next = inputs.len() - sent.min(inputs.len() - sent);
+    for _ in 0..2 {
+        next += send(&inputs[next..]);
+        if next == inputs.len() { return; }
     }
+    eprintln!("VoiceKey: incomplete keyboard release {next}/{}", inputs.len());
+}
+
+pub fn replay_key(code: u32) {
+    balanced(&[key_input(code as u16, 0, KEYBD_EVENT_FLAGS(0)), key_input(code as u16, 0, KEYEVENTF_KEYUP)]);
 }
 
 pub fn inject_key(code: u32, down: bool) {
@@ -170,12 +189,18 @@ pub fn paste(text: &str, after: crate::AfterPaste) {
         return;
     }
     let seq = unsafe { GetClipboardSequenceNumber() };
-    send(&[
+    // Never lift a Ctrl already held by the user.
+    let chord = [
         key_input(0x11, 0, KEYBD_EVENT_FLAGS(0)),
         key_input(0x56, 0, KEYBD_EVENT_FLAGS(0)),
         key_input(0x56, 0, KEYEVENTF_KEYUP),
         key_input(0x11, 0, KEYEVENTF_KEYUP),
-    ]);
+    ];
+    if unsafe { GetAsyncKeyState(0x11) } < 0 {
+        balanced(&chord[1..3]);
+    } else {
+        balanced(&chord);
+    }
     if saved_text.is_none() && saved_image.is_none() {
         return;
     }

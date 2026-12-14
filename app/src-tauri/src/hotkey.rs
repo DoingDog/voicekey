@@ -219,7 +219,7 @@ fn handle(sh: &Shared, st: &Arc<Mutex<State>>, tx: &UnboundedSender<HotEvent>, e
             let tap_code = cfg.tap.as_ref().filter(|t| t.is_modifier()).map(|t| t.code);
             let ours = e.code == s.down_code.unwrap_or(e.code) && (e.code == cfg.hold || Some(e.code) == tap_code);
             if !ours {
-                if s.down_code.is_some() && !s.active {
+                if pressed && s.down_code.is_some() && !s.active {
                     cancel_pending(&mut s, tx);
                 }
                 return false;
@@ -266,8 +266,8 @@ fn handle(sh: &Shared, st: &Arc<Mutex<State>>, tx: &UnboundedSender<HotEvent>, e
             } else if swallowed {
                 let _ = tx.send(HotEvent::Cancel);
                 // 普通短按：原样重放
-                pf::inject_key(e.code, true);
-                pf::inject_key(e.code, false);
+                #[cfg(windows)]
+                pf::replay_key(e.code);
             } else {
                 let _ = tx.send(HotEvent::Cancel);
             }
@@ -285,7 +285,7 @@ fn cancel_pending(s: &mut State, tx: &UnboundedSender<HotEvent>) {
     s.gen += 1;
     let _ = tx.send(HotEvent::Cancel);
     if std::mem::take(&mut s.held_swallowed) {
-        if let Some(c) = s.down_code {
+        if let Some(c) = s.down_code.filter(|&c| !pf::is_mouse_button(c)) {
             pf::inject_key(c, true);
         }
     }

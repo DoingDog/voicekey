@@ -171,3 +171,6 @@ impl Typer {
         self.done = true;
     }
 }
+
+#[cfg(windows)]
+pub use imp::replay_key;
